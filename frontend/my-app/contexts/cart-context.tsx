@@ -4,11 +4,17 @@ import React, { createContext, useContext, useReducer, useEffect, ReactNode } fr
 
 export interface CartItem {
   id: string
+  productId: string
   name: string
   price: number
   image: string
   quantity: number
+  stockQuantity: number
+  variantLabel?: string
 }
+
+type CartItemInput = Omit<CartItem, 'quantity' | 'productId' | 'stockQuantity'> &
+  Partial<Pick<CartItem, 'productId' | 'stockQuantity'>>
 
 interface CartState {
   items: CartItem[]
@@ -17,7 +23,7 @@ interface CartState {
 }
 
 type CartAction =
-  | { type: 'ADD_ITEM'; payload: Omit<CartItem, 'quantity'> }
+  | { type: 'ADD_ITEM'; payload: CartItemInput }
   | { type: 'REMOVE_ITEM'; payload: string }
   | { type: 'UPDATE_QUANTITY'; payload: { id: string; quantity: number } }
   | { type: 'CLEAR_CART' }
@@ -25,7 +31,7 @@ type CartAction =
 
 interface CartContextType {
   state: CartState
-  addItem: (item: Omit<CartItem, 'quantity'>) => void
+  addItem: (item: CartItemInput) => void
   removeItem: (id: string) => void
   updateQuantity: (id: string, quantity: number) => void
   clearCart: () => void
@@ -36,17 +42,24 @@ const CartContext = createContext<CartContextType | undefined>(undefined)
 const cartReducer = (state: CartState, action: CartAction): CartState => {
   switch (action.type) {
     case 'ADD_ITEM': {
+      const maxStock = Math.max(0, action.payload.stockQuantity ?? Number.MAX_SAFE_INTEGER)
+      if (maxStock === 0) return state
       const existingItem = state.items.find(item => item.id === action.payload.id)
       
       if (existingItem) {
         const updatedItems = state.items.map(item =>
           item.id === action.payload.id
-            ? { ...item, quantity: item.quantity + 1 }
+            ? { ...item, stockQuantity: maxStock, quantity: Math.min(maxStock, item.quantity + 1) }
             : item
         )
         return calculateCartTotals({ ...state, items: updatedItems })
       } else {
-        const newItem = { ...action.payload, quantity: 1 }
+        const newItem = {
+          ...action.payload,
+          productId: action.payload.productId || action.payload.id,
+          stockQuantity: maxStock,
+          quantity: 1,
+        }
         return calculateCartTotals({ ...state, items: [...state.items, newItem] })
       }
     }
@@ -64,7 +77,7 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
       
       const updatedItems = state.items.map(item =>
         item.id === action.payload.id
-          ? { ...item, quantity: action.payload.quantity }
+          ? { ...item, quantity: Math.min(item.stockQuantity, action.payload.quantity) }
           : item
       )
       return calculateCartTotals({ ...state, items: updatedItems })
@@ -74,7 +87,14 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
       return { items: [], total: 0, itemCount: 0 }
 
     case 'HYDRATE':
-      return action.payload
+      return calculateCartTotals({
+        ...action.payload,
+        items: action.payload.items.map((item) => ({
+          ...item,
+          productId: item.productId || item.id.split(':')[0],
+          stockQuantity: item.stockQuantity ?? Number.MAX_SAFE_INTEGER,
+        })),
+      })
 
     default:
       return state
@@ -117,7 +137,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     }
   }, [state])
 
-  const addItem = (item: Omit<CartItem, 'quantity'>) => {
+  const addItem = (item: CartItemInput) => {
     dispatch({ type: 'ADD_ITEM', payload: item })
   }
 

@@ -3,7 +3,9 @@ package com.example.Ecommerce.controller;
 import com.example.Ecommerce.entity.Order;
 import com.example.Ecommerce.entity.OrderItem;
 import com.example.Ecommerce.entity.User;
+import com.example.Ecommerce.entity.Product;
 import com.example.Ecommerce.repository.OrderRepository;
+import com.example.Ecommerce.repository.ProductRepository;
 import com.example.Ecommerce.service.RazorpayService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -14,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @RestController
@@ -24,19 +28,70 @@ public class OrderController {
     private OrderRepository orderRepository;
 
     @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
     private RazorpayService razorpayService;
 
     // Create Razorpay order
     @PostMapping("/create-order")
-    public ResponseEntity<Map<String, Object>> createOrder(
+    public ResponseEntity<?> createOrder(
             @RequestBody Map<String, Object> orderRequest,
             Authentication authentication) {
         try {
-            Double amount = ((Number) orderRequest.get("amount")).doubleValue();
-            if (!Double.isFinite(amount) || amount <= 0) {
-                return ResponseEntity.badRequest().body(Map.of("error", "Amount must be greater than zero"));
-            }
             String currency = (String) orderRequest.getOrDefault("currency", "INR");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> items = (List<Map<String, Object>>) orderRequest.get("orderItems");
+            if (items == null || items.isEmpty()) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Your cart is empty"));
+            }
+
+            List<OrderItem> orderItems = new java.util.ArrayList<>();
+            Map<String, Integer> requestedStock = new HashMap<>();
+            double subtotal = 0;
+            for (Map<String, Object> item : items) {
+                String productId = String.valueOf(item.get("productId"));
+                int quantity = ((Number) item.get("quantity")).intValue();
+                if (quantity < 1) return ResponseEntity.badRequest().body(Map.of("error", "Invalid product quantity"));
+                Product product = productRepository.findById(productId).orElse(null);
+                if (product == null) return ResponseEntity.badRequest().body(Map.of("error", "A product in your cart is no longer available"));
+                requestedStock.merge(productId, quantity, Integer::sum);
+                if (requestedStock.get(productId) > (product.getStockQuantity() == null ? 0 : product.getStockQuantity())) {
+                    return ResponseEntity.badRequest().body(Map.of("error", product.getName() + " does not have enough stock"));
+                }
+
+                OrderItem orderItem = new OrderItem();
+                orderItem.setProductId(productId);
+                orderItem.setProductName(product.getName());
+                orderItem.setQuantity(quantity);
+                orderItem.setPrice(product.getPrice());
+                orderItem.setVariantLabel(Objects.toString(item.get("variantLabel"), ""));
+                orderItems.add(orderItem);
+                subtotal += product.getPrice() * quantity;
+            }
+
+            String shippingAddress = Objects.toString(orderRequest.get("shippingAddress"), "").trim();
+            if (shippingAddress.isBlank()) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Select or add a delivery address"));
+            }
+
+            String couponCode = Objects.toString(orderRequest.get("couponCode"), "").trim().toUpperCase();
+            double discount = 0;
+            if (!couponCode.isBlank()) {
+                if ("WELCOME10".equals(couponCode)) discount = Math.min(subtotal * 0.10, 500);
+                else if ("SAVE200".equals(couponCode) && subtotal >= 1500) discount = 200;
+                else return ResponseEntity.badRequest().body(Map.of("error", "Coupon is invalid or does not meet its minimum spend"));
+            }
+
+            double discountedSubtotal = Math.max(0, subtotal - discount);
+            double tax = Math.round(discountedSubtotal * 0.18 * 100.0) / 100.0;
+                String shippingState = Objects.toString(orderRequest.get("shippingState"), "").trim();
+                boolean remoteLocation = Set.of("Arunachal Pradesh", "Assam", "Manipur", "Meghalaya", "Mizoram",
+                    "Nagaland", "Sikkim", "Tripura", "Jammu and Kashmir", "Ladakh",
+                    "Andaman and Nicobar Islands", "Lakshadweep").contains(shippingState);
+                double freeShippingThreshold = remoteLocation ? 1999 : 999;
+                double shipping = discountedSubtotal >= freeShippingThreshold ? 0 : remoteLocation ? 149 : 79;
+            double amount = Math.round((discountedSubtotal + tax + shipping) * 100.0) / 100.0;
 
             // Create order in Razorpay
             Map<String, Object> razorpayOrder = razorpayService.createOrder(amount, currency);
@@ -47,21 +102,12 @@ public class OrderController {
             order.setTotalAmount(amount);
             order.setCurrency(currency);
             order.setStatus(Order.OrderStatus.CREATED);
-
-            // Save cart items if provided
-            List<Map<String, Object>> items =
-                    (List<Map<String, Object>>) orderRequest.get("orderItems");
-            if (items != null && !items.isEmpty()) {
-                List<OrderItem> orderItems = items.stream().map(item -> {
-                    OrderItem orderItem = new OrderItem();
-                    orderItem.setProductId((String) item.get("productId"));
-                    orderItem.setProductName((String) item.get("productName"));
-                    orderItem.setQuantity(((Number) item.get("quantity")).intValue());
-                    orderItem.setPrice(((Number) item.get("price")).doubleValue());
-                    return orderItem;
-                }).collect(Collectors.toList());
-                order.setOrderItems(orderItems);
-            }
+            order.setOrderItems(orderItems);
+            order.setShippingAddress(shippingAddress);
+            order.setCouponCode(couponCode.isBlank() ? null : couponCode);
+            order.setDiscountAmount(discount);
+            order.setTaxAmount(tax);
+            order.setShippingAmount(shipping);
 
             // Link order to authenticated user if logged in
             if (authentication != null && authentication.getPrincipal() instanceof User) {
@@ -72,6 +118,11 @@ public class OrderController {
             }
 
             orderRepository.save(order);
+
+            razorpayOrder.put("subtotal", subtotal);
+            razorpayOrder.put("discount", discount);
+            razorpayOrder.put("tax", tax);
+            razorpayOrder.put("shipping", shipping);
 
             return ResponseEntity.ok(razorpayOrder);
         } catch (Exception e) {
@@ -97,6 +148,25 @@ public class OrderController {
             if (isValidSignature) {
                 Order order = orderRepository.findByRazorpayOrderId(orderId)
                         .orElseThrow(() -> new RuntimeException("Order not found"));
+
+                if (order.getStatus() != Order.OrderStatus.CREATED) {
+                    return ResponseEntity.badRequest().body(Map.of("success", false, "message", "This order has already been processed"));
+                }
+
+                Map<String, Integer> quantities = new HashMap<>();
+                if (order.getOrderItems() != null) {
+                    for (OrderItem item : order.getOrderItems()) quantities.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+                }
+                for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
+                    Product product = productRepository.findById(entry.getKey()).orElse(null);
+                    if (product == null || product.getStockQuantity() == null || product.getStockQuantity() < entry.getValue()) {
+                        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("success", false, "message", "Product stock changed during payment. Contact support for a refund."));
+                    }
+                }
+                quantities.forEach((productId, quantity) -> productRepository.findById(productId).ifPresent(product -> {
+                    product.setStockQuantity(product.getStockQuantity() - quantity);
+                    productRepository.save(product);
+                }));
 
                 order.setRazorpayPaymentId(paymentId);
                 order.setRazorpaySignature(signature);

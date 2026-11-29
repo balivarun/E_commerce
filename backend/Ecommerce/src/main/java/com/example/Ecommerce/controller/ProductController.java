@@ -1,20 +1,27 @@
 package com.example.Ecommerce.controller;
 
 import com.example.Ecommerce.entity.Product;
+import com.example.Ecommerce.entity.ProductReview;
+import com.example.Ecommerce.entity.Order;
+import com.example.Ecommerce.entity.OrderItem;
+import com.example.Ecommerce.entity.User;
+import com.example.Ecommerce.repository.OrderRepository;
 import com.example.Ecommerce.repository.ProductRepository;
+import com.example.Ecommerce.repository.ProductReviewRepository;
 import com.example.Ecommerce.service.ProductService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
 
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/products")
-@CrossOrigin(origins = {"http://localhost:3000", "http://localhost:3001"})
 public class ProductController {
     
     @Autowired
@@ -22,6 +29,69 @@ public class ProductController {
     
     @Autowired
     private ProductService productService;
+
+    @Autowired
+    private ProductReviewRepository reviewRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @GetMapping("/{id}/frequently-bought")
+    public ResponseEntity<List<Product>> getFrequentlyBoughtTogether(@PathVariable String id) {
+        Map<String, Long> counts = new java.util.HashMap<>();
+        for (Order order : orderRepository.findAll()) {
+            if (!java.util.Set.of(Order.OrderStatus.PAID, Order.OrderStatus.PROCESSING,
+                    Order.OrderStatus.SHIPPED, Order.OrderStatus.OUT_FOR_DELIVERY,
+                    Order.OrderStatus.DELIVERED).contains(order.getStatus())) continue;
+            List<OrderItem> items = order.getOrderItems();
+            if (items == null || items.stream().noneMatch(item -> id.equals(item.getProductId()))) continue;
+            items.stream().map(OrderItem::getProductId).filter(productId -> productId != null && !id.equals(productId))
+                    .forEach(productId -> counts.merge(productId, 1L, Long::sum));
+        }
+        List<Product> suggestions = counts.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .limit(4)
+                .map(entry -> productRepository.findById(entry.getKey()).orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        return ResponseEntity.ok(suggestions);
+    }
+
+    @GetMapping("/{id}/reviews")
+    public ResponseEntity<List<ProductReview>> getReviews(@PathVariable String id) {
+        return ResponseEntity.ok(reviewRepository.findByProductIdOrderByCreatedAtDesc(id));
+    }
+
+    @PostMapping("/{id}/reviews")
+    public ResponseEntity<?> addReview(@PathVariable String id,
+                                       @RequestBody Map<String, Object> body,
+                                       Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Sign in to leave a review"));
+        }
+        Product product = productRepository.findById(id).orElse(null);
+        if (product == null) return ResponseEntity.notFound().build();
+        int rating = ((Number) body.getOrDefault("rating", 0)).intValue();
+        String comment = String.valueOf(body.getOrDefault("comment", "")).trim();
+        if (rating < 1 || rating > 5 || comment.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Provide a 1-5 rating and a review"));
+        }
+
+        ProductReview review = new ProductReview();
+        review.setProductId(id);
+        review.setUserId(user.getId());
+        review.setName(user.getName());
+        review.setRating(rating);
+        review.setComment(comment);
+        reviewRepository.save(review);
+
+        List<ProductReview> reviews = reviewRepository.findByProductId(id);
+        double average = reviews.stream().mapToInt(ProductReview::getRating).average().orElse(rating);
+        product.setRating(Math.round(average * 10.0) / 10.0);
+        product.setReviewCount(reviews.size());
+        productRepository.save(product);
+        return ResponseEntity.status(HttpStatus.CREATED).body(review);
+    }
     
     // Get all products with optional filtering
     @GetMapping
@@ -137,6 +207,9 @@ public class ProductController {
                 product.setIsNew(productDetails.getIsNew());
                 product.setIsOnSale(productDetails.getIsOnSale());
                 product.setStockQuantity(productDetails.getStockQuantity());
+                product.setSizes(productDetails.getSizes());
+                product.setColors(productDetails.getColors());
+                product.setStorageOptions(productDetails.getStorageOptions());
                 
                 Product updatedProduct = productRepository.save(product);
                 return ResponseEntity.ok(updatedProduct);

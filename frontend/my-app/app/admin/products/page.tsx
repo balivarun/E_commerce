@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { Plus, Pencil, Trash2, Package, Search, AlertTriangle } from "lucide-react"
+import { Plus, Pencil, Trash2, Search, AlertTriangle } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { getApiUrl } from "@/lib/api"
 
@@ -20,11 +20,15 @@ interface Product {
   stockQuantity: number
   isNew?: boolean
   isOnSale?: boolean
+  sizes?: string[]
+  colors?: string[]
+  storageOptions?: string[]
 }
 
 const blankProduct: Omit<Product, "id"> = {
   name: "", price: 0, originalPrice: undefined, description: "", category: "",
   imageUrl: "", stockQuantity: 0, isNew: false, isOnSale: false,
+  sizes: [], colors: [], storageOptions: [],
 }
 
 export default function AdminProductsPage() {
@@ -113,6 +117,9 @@ export default function AdminProductsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               {[['name','Product name','text'],['category','Category','text'],['price','Price','number'],['originalPrice','Original price','number'],['stockQuantity','Stock quantity','number'],['imageUrl','Image URL','url']].map(([key, label, type]) => (
                 <label key={key} className="text-sm font-medium">{label}<input type={type} value={String(editing[key as keyof typeof editing] ?? '')} onChange={(event) => setEditing((current) => current ? ({ ...current, [key]: type === 'number' ? Number(event.target.value) : event.target.value }) : current)} className="mt-1 h-11 w-full rounded-xl border border-input bg-background px-3 outline-none focus:ring-2 focus:ring-violet-500" /></label>
+              ))}
+              {[['sizes', 'Sizes'], ['colors', 'Colors'], ['storageOptions', 'Storage options']].map(([key, label]) => (
+                <label key={key} className="text-sm font-medium">{label}<input value={(editing[key as keyof typeof editing] as string[] | undefined)?.join(', ') || ''} onChange={(event) => setEditing((current) => current ? ({ ...current, [key]: event.target.value.split(',').map((value) => value.trim()).filter(Boolean) }) : current)} placeholder="Separate options with commas" className="mt-1 h-11 w-full rounded-xl border border-input bg-background px-3 outline-none focus:ring-2 focus:ring-violet-500" /></label>
               ))}
               <label className="sm:col-span-2 text-sm font-medium">Description<textarea value={editing.description} onChange={(event) => setEditing((current) => current ? ({ ...current, description: event.target.value }) : current)} className="mt-1 min-h-24 w-full rounded-xl border border-input bg-background p-3 outline-none focus:ring-2 focus:ring-violet-500" /></label>
             </div>

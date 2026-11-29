@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import Image from "next/image"
-import { Star, ShoppingCart, Heart } from "lucide-react"
+import { Star, ShoppingCart, Heart, GitCompareArrows, Check } from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -19,6 +20,7 @@ interface Product {
   reviews: number
   isNew?: boolean
   isOnSale?: boolean
+  stockQuantity?: number
 }
 
 interface ProductCardProps {
@@ -30,6 +32,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const { addItem: addToWishlist, removeItem: removeFromWishlist, isWishlisted } = useWishlist()
 
   const wishlisted = isWishlisted(product.id)
+  const [compared, setCompared] = useState(false)
 
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -51,12 +54,22 @@ export function ProductCard({ product }: ProductCardProps) {
     : 0
 
   const handleAddToCart = () => {
+    if ((product.stockQuantity ?? 1) < 1) return
     addItem({
       id: product.id,
+      productId: product.id,
       name: product.name,
       price: product.price,
-      image: product.image
+      image: product.image,
+      stockQuantity: product.stockQuantity,
     })
+  }
+
+  const toggleCompare = () => {
+    const ids = JSON.parse(localStorage.getItem('compareProducts') || '[]') as string[]
+    const next = ids.includes(product.id) ? ids.filter((id) => id !== product.id) : [...ids, product.id].slice(-4)
+    localStorage.setItem('compareProducts', JSON.stringify(next))
+    setCompared(next.includes(product.id))
   }
 
   return (
@@ -116,13 +129,18 @@ export function ProductCard({ product }: ProductCardProps) {
               </span>
             )}
           </div>
+          {typeof product.stockQuantity === 'number' && product.stockQuantity > 0 && product.stockQuantity <= 10 && <p className="mt-2 text-xs font-bold text-amber-600">Only {product.stockQuantity} left</p>}
+          {product.stockQuantity === 0 && <p className="mt-2 text-xs font-bold text-red-600">Currently unavailable</p>}
         </CardContent>
       </Link>
 
-      <CardFooter className="p-4 pt-0">
-        <Button className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-sm" size="sm" onClick={handleAddToCart}>
+      <CardFooter className="flex gap-2 p-4 pt-0">
+        <Button className="flex-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-sm" size="sm" onClick={handleAddToCart} disabled={(product.stockQuantity ?? 1) < 1}>
           <ShoppingCart className="h-4 w-4 mr-2" />
-          Add to Cart
+          {(product.stockQuantity ?? 1) < 1 ? 'Out of stock' : 'Add to Cart'}
+        </Button>
+        <Button variant="outline" size="icon" title={compared ? 'Remove from compare' : 'Add to compare'} onClick={toggleCompare}>
+          {compared ? <Check className="h-4 w-4" /> : <GitCompareArrows className="h-4 w-4" />}
         </Button>
       </CardFooter>
     </Card>

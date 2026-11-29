@@ -7,20 +7,45 @@ import { useAuth } from '@/contexts/auth-context'
 import { getApiUrl } from '@/lib/api'
 
 declare global {
+  interface RazorpayPaymentResponse {
+    razorpay_order_id: string
+    razorpay_payment_id: string
+    razorpay_signature: string
+  }
+
+  interface RazorpayOptions {
+    key?: string
+    amount: number
+    currency: string
+    name: string
+    description: string
+    order_id: string
+    handler: (response: RazorpayPaymentResponse) => Promise<void>
+    prefill: { name: string; email: string }
+    theme: { color: string }
+    modal: { ondismiss: () => void }
+  }
+
+  interface RazorpayInstance { open: () => void }
+
   interface Window {
-    Razorpay: any
+    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance
   }
 }
 
 interface RazorpayCheckoutProps {
   amount: number
+  couponCode?: string
+  shippingAddress?: string
+  shippingState?: string
+  disabled?: boolean
   onSuccess?: () => void
-  onError?: (error: any) => void
+  onError?: (error: unknown) => void
 }
 
 const API_URL = getApiUrl()
 
-export function RazorpayCheckout({ amount, onSuccess, onError }: RazorpayCheckoutProps) {
+export function RazorpayCheckout({ amount, couponCode, shippingAddress, shippingState, disabled, onSuccess, onError }: RazorpayCheckoutProps) {
   const [loading, setLoading] = useState(false)
   const { state: cartState, clearCart } = useCart()
   const { state: authState } = useAuth()
@@ -49,11 +74,15 @@ export function RazorpayCheckout({ amount, onSuccess, onError }: RazorpayCheckou
         body: JSON.stringify({
           amount,
           currency: 'INR',
+          couponCode,
+          shippingAddress,
+          shippingState,
           orderItems: cartState.items.map(item => ({
-            productId: item.id,
+            productId: item.productId || item.id.split(':')[0],
             productName: item.name,
             quantity: item.quantity,
             price: item.price,
+            variantLabel: item.variantLabel,
           })),
         }),
       })
@@ -72,7 +101,7 @@ export function RazorpayCheckout({ amount, onSuccess, onError }: RazorpayCheckou
         name: 'ShopSphere',
         description: 'Payment for your order',
         order_id: order.id,
-        handler: async function (response: any) {
+        handler: async function (response: RazorpayPaymentResponse) {
           try {
             // Verify payment on backend — updates order status to PAID in MongoDB
             const verifyResponse = await fetch(`${API_URL}/verify-payment`, {
@@ -131,7 +160,7 @@ export function RazorpayCheckout({ amount, onSuccess, onError }: RazorpayCheckou
       className="w-full"
       size="lg"
       onClick={handlePayment}
-      disabled={loading}
+      disabled={loading || disabled}
     >
       {loading ? 'Processing...' : `Pay ₹${amount.toFixed(2)}`}
     </Button>

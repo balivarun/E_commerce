@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/create-order").permitAll()
                 .requestMatchers(HttpMethod.POST, "/verify-payment").permitAll()
                 .requestMatchers(HttpMethod.GET, "/orders/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/products/*/reviews").authenticated()
                 .requestMatchers(HttpMethod.POST, "/products/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/products/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/products/**").hasRole("ADMIN")

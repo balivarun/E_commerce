@@ -44,6 +44,17 @@ public class Order {
     
     @Field("customer_phone")
     private String customerPhone;
+
+    @Field("shipping_address")
+    private String shippingAddress;
+    @Field("coupon_code")
+    private String couponCode;
+    @Field("tax_amount")
+    private Double taxAmount;
+    @Field("shipping_amount")
+    private Double shippingAmount;
+    @Field("discount_amount")
+    private Double discountAmount;
     
     @Field("order_items")
     private List<OrderItem> orderItems;
@@ -178,6 +189,17 @@ public class Order {
     public void setCustomerPhone(String customerPhone) {
         this.customerPhone = customerPhone;
     }
+
+    public String getShippingAddress() { return shippingAddress; }
+    public void setShippingAddress(String shippingAddress) { this.shippingAddress = shippingAddress; }
+    public String getCouponCode() { return couponCode; }
+    public void setCouponCode(String couponCode) { this.couponCode = couponCode; }
+    public Double getTaxAmount() { return taxAmount; }
+    public void setTaxAmount(Double taxAmount) { this.taxAmount = taxAmount; }
+    public Double getShippingAmount() { return shippingAmount; }
+    public void setShippingAmount(Double shippingAmount) { this.shippingAmount = shippingAmount; }
+    public Double getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(Double discountAmount) { this.discountAmount = discountAmount; }
     
     public List<OrderItem> getOrderItems() {
         return orderItems;

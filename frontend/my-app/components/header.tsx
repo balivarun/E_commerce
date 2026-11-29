@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter, usePathname } from "next/navigation"
-import { Menu, Search, ShoppingCart, X, LogOut, User, Package, Heart, MapPin, Bell, ShieldCheck } from "lucide-react"
+import { Menu, Search, ShoppingCart, X, LogOut, User, Package, Heart, MapPin, Bell, ShieldCheck, GitCompareArrows } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Badge } from "@/components/ui/badge"
@@ -175,6 +175,9 @@ export function Header() {
                 </Button>
               </Link>
             )}
+            <Link href="/compare" aria-label="Compare products" title="Compare products">
+              <Button variant="ghost" size="icon"><GitCompareArrows className="h-5 w-5" /></Button>
+            </Link>
             <Link href="/cart">
               <Button variant="ghost" size="icon" className="relative">
                 <ShoppingCart className="h-5 w-5" />

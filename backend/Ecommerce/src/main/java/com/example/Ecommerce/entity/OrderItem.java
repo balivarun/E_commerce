@@ -14,6 +14,9 @@ public class OrderItem {
     
     @Field("product_name")
     private String productName;
+
+    @Field("variant_label")
+    private String variantLabel;
     
     @NotNull(message = "Quantity is required")
     @Positive(message = "Quantity must be positive")
@@ -57,6 +60,9 @@ public class OrderItem {
     public void setProductName(String productName) {
         this.productName = productName;
     }
+
+    public String getVariantLabel() { return variantLabel; }
+    public void setVariantLabel(String variantLabel) { this.variantLabel = variantLabel; }
     
     public Integer getQuantity() {
         return quantity;

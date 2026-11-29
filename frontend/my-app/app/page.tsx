@@ -36,6 +36,7 @@ interface Product {
   reviews: number
   isNew?: boolean
   isOnSale?: boolean
+  stockQuantity?: number
 }
 
 const API_URL = getApiUrl()
@@ -130,11 +131,12 @@ export default function Home() {
           rating: product.rating,
           reviews: product.reviewCount,
           isNew: product.isNew,
-          isOnSale: product.isOnSale
+          isOnSale: product.isOnSale,
+          stockQuantity: product.stockQuantity,
         }))
 
         setFeaturedProducts(transformedProducts)
-      } catch (err) {
+      } catch {
         // Keep showing sample products if backend is unavailable
       }
     }

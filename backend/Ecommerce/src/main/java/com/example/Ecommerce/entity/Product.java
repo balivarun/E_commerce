@@ -6,6 +6,8 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.util.ArrayList;
+import java.util.List;
 
 @Document(collection = "products")
 public class Product {
@@ -43,6 +45,10 @@ public class Product {
     
     @Field("stock_quantity")
     private Integer stockQuantity = 0;
+
+    private List<String> sizes = new ArrayList<>();
+    private List<String> colors = new ArrayList<>();
+    private List<String> storageOptions = new ArrayList<>();
     
     // Constructors
     public Product() {}
@@ -151,4 +157,11 @@ public class Product {
     public void setStockQuantity(Integer stockQuantity) {
         this.stockQuantity = stockQuantity;
     }
+
+    public List<String> getSizes() { return sizes; }
+    public void setSizes(List<String> sizes) { this.sizes = sizes == null ? new ArrayList<>() : sizes; }
+    public List<String> getColors() { return colors; }
+    public void setColors(List<String> colors) { this.colors = colors == null ? new ArrayList<>() : colors; }
+    public List<String> getStorageOptions() { return storageOptions; }
+    public void setStorageOptions(List<String> storageOptions) { this.storageOptions = storageOptions == null ? new ArrayList<>() : storageOptions; }
 }

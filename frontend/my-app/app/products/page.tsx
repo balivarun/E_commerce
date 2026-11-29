@@ -43,6 +43,7 @@ interface Product {
   reviews: number
   isNew?: boolean
   isOnSale?: boolean
+  stockQuantity?: number
 }
 
 const API_URL = getApiUrl()
@@ -97,7 +98,8 @@ function ProductsContent() {
           rating: product.rating,
           reviews: product.reviewCount,
           isNew: product.isNew,
-          isOnSale: product.isOnSale
+          isOnSale: product.isOnSale,
+          stockQuantity: product.stockQuantity,
         }))
 
         setProducts(transformedProducts)
